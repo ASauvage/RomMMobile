@@ -70,14 +70,17 @@ data class LayoutClass(
     // handheld).
     val navMode: NavMode = when {
         isTv -> NavMode.RAIL_TV
-        shape == ScreenShape.LANDSCAPE && heightClass == HeightClass.SHORT -> NavMode.RAIL_COMPACT
+        isShort && (
+            shape == ScreenShape.LANDSCAPE ||
+            (shape == ScreenShape.SQUARE && widthDp >= 400)
+        ) -> NavMode.RAIL_COMPACT
         shape == ScreenShape.LANDSCAPE -> NavMode.RAIL
         else -> NavMode.BOTTOM_BAR
     }
     val bottomBarHeight: Dp = if (isShort) 62.dp else 72.dp
     val topBarHeight: Dp = when {
         isTv -> 48.dp
-        isShort -> 36.dp
+        isShort -> 40.dp
         else -> 56.dp
     }
     val padding: Dp = if (isShort) 8.dp else 12.dp
