@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -34,8 +33,11 @@ android {
         versionCode = 7
         versionName = "2.1.0"
         vectorDrawables.useSupportLibrary = true
+    }
+
+    androidResources {
         // Only ship resources for the locales we actually translate.
-        resourceConfigurations += listOf("en", "it", "fr")
+        localeFilters += listOf("en", "it", "fr")
     }
 
     signingConfigs {
