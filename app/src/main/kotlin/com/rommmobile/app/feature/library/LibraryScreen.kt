@@ -236,6 +236,7 @@ fun LibraryContent(
     val progress by vm.progressByRom.collectAsStateWithLifecycle()
     val pending by vm.enqueue.pending.collectAsStateWithLifecycle()
     val redownload by vm.enqueue.confirmRedownload.collectAsStateWithLifecycle()
+    val choosing by vm.enqueue.choosing.collectAsStateWithLifecycle()
     val items: LazyPagingItems<Rom> = vm.items.collectAsLazyPagingItems()
     val hasGamepad by rememberHasGamepad()
     val searchable = searchPlaceholder != null
@@ -727,8 +728,11 @@ fun LibraryContent(
     pending?.let { p ->
         FolderDialog(pending = p, onCreate = vm::confirmCreateFolder, onChoose = vm::chooseFolder, onDismiss = vm.enqueue::dismiss)
     }
-    redownload?.let { rom ->
-        RedownloadDialog(rom = rom, onConfirm = { vm.confirmRedownload() }, onDismiss = vm.enqueue::dismissRedownload)
+    redownload?.let { r ->
+        RedownloadDialog(request = r, onConfirm = { vm.confirmRedownload() }, onDismiss = vm.enqueue::dismissRedownload)
+    }
+    choosing?.let { c ->
+        com.rommmobile.app.feature.downloads.FileChoiceDialog(choice = c, onChoose = vm::chooseFile, onDismiss = vm.enqueue::dismissChoice)
     }
     if (confirmBulk) {
         val count = picked.size

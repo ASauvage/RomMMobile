@@ -165,6 +165,9 @@ interface LocalFileDao {
     @Query("SELECT COUNT(*) FROM local_files WHERE platformSlug = :slug AND nameKey = :nameKey")
     suspend fun countByKey(slug: String, nameKey: String): Int
 
+    @Query("SELECT COUNT(*) FROM local_files WHERE platformSlug = :slug AND fileName = :fileName")
+    suspend fun countByFileName(slug: String, fileName: String): Int
+
     @Query("SELECT * FROM local_files WHERE platformSlug = :slug AND nameKey = :nameKey")
     suspend fun byKey(slug: String, nameKey: String): List<LocalFileEntity>
 

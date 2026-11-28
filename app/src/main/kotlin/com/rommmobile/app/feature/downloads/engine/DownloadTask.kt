@@ -12,8 +12,10 @@ import com.rommmobile.app.core.util.FileLogger
 import com.rommmobile.app.data.db.DownloadDao
 import com.rommmobile.app.data.db.DownloadEntity
 import com.rommmobile.app.data.db.DownloadState
+import com.rommmobile.app.data.db.RomDao
 import com.rommmobile.app.data.mapping.MappingRepository
 import com.rommmobile.app.data.repo.LocalLibraryRepository
+import com.rommmobile.app.data.repo.Rom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -44,6 +46,7 @@ class DownloadTask(
     private val client: OkHttpClient,
     private val serverStore: ServerStore,
     private val dao: DownloadDao,
+    private val romDao: RomDao,
     private val mapping: MappingRepository,
     private val localLibrary: LocalLibraryRepository,
     private val log: FileLogger,
@@ -249,16 +252,16 @@ class DownloadTask(
             }
             part.delete()
             resultPath = gateway.displayPath(relDir)
+            val key = presenceKey(entity, relDir)
             for (name in res.topLevelNames) {
                 val isDir = gateway.list(relDir).firstOrNull { it.name == name }?.isDirectory ?: false
                 localLibrary.registerDownloaded(
                     entity.platformSlug, joinRel(relDir, name), name, if (isDir) 0 else gateway.sizeOf(relDir, name), isDir,
-                    nameKey = com.rommmobile.app.data.repo.Rom.nameKeyOf(entity.fileName),
+                    nameKey = key,
                 )
             }
             // A folder-per-game download counts as one present game under its folder name too.
-            if (relDir.contains('/')) {
-                val folder = relDir.substringAfterLast('/')
+            gameFolderOf(entity, relDir)?.let { folder ->
                 localLibrary.registerDownloaded(entity.platformSlug, relDir, folder, 0, true)
             }
         } else {
@@ -272,11 +275,14 @@ class DownloadTask(
                 return TaskOutcome.Failed("move_size_mismatch", retryable = true)
             }
             resultPath = gateway.displayPath(relDir) + "/" + entity.fileName
-            localLibrary.registerDownloaded(entity.platformSlug, joinRel(relDir, entity.fileName), entity.fileName, actual, false)
+            localLibrary.registerDownloaded(
+                entity.platformSlug, joinRel(relDir, entity.fileName), entity.fileName, actual, false,
+                nameKey = presenceKey(entity, relDir),
+            )
             // A game in its own folder counts as present under that folder's name. Not for an
             // extra: its folder is dlc/ or update/, and the game itself may not be there at all.
-            if (relDir.contains('/') && relDir.substringAfterLast('/').lowercase() !in LocalLibraryRepository.EXTRA_DIRS) {
-                localLibrary.registerDownloaded(entity.platformSlug, relDir, relDir.substringAfterLast('/'), 0, true)
+            gameFolderOf(entity, relDir)?.let { folder ->
+                localLibrary.registerDownloaded(entity.platformSlug, relDir, folder, 0, true)
             }
         }
         dao.complete(entity.id, resultPath)
@@ -287,6 +293,31 @@ class DownloadTask(
         publish(DownloadProgress(entity.id, entity.totalBytes, entity.totalBytes, 0, DownloadState.COMPLETED))
         log.i("Download", "completed ${entity.fileName} -> $resultPath")
         return TaskOutcome.Completed
+    }
+
+    /**
+     * The key the game is looked up by on the device: the name RomM knows it by (`fs_name`), not
+     * the name of the file that happened to land. A title with several ROM files saves
+     * `Zelda (USA).sfc`, yet its card has to show "on device" for the game whichever version was
+     * fetched. An extra (DLC, update...) never makes the game present, so it keeps its own key.
+     */
+    private suspend fun presenceKey(entity: DownloadEntity, relDir: String): String {
+        val extra = relDir.substringAfterLast('/').lowercase() in LocalLibraryRepository.EXTRA_DIRS
+        if (entity.kind != DownloadKind.ROM || extra) return Rom.nameKeyOf(entity.fileName)
+        val fsName = runCatching { romDao.byId(entity.romId)?.fsName }.getOrNull()
+        return Rom.nameKeyOf(fsName ?: entity.fileName)
+    }
+
+    /**
+     * Name of the folder this download made for the game itself ("Folder per game"), or null when
+     * it went straight into the platform folder (or into an extra's dlc/ or update/ folder).
+     * Compared with the platform's own folder rather than guessed from a "/", which a platform
+     * mapped to a nested folder (`Roms/GBA`) also contains.
+     */
+    private suspend fun gameFolderOf(entity: DownloadEntity, relDir: String): String? {
+        val platformDir = mapping.get(entity.platformSlug)?.relDir ?: return null
+        if (relDir == platformDir || !relDir.startsWith("$platformDir/")) return null
+        return relDir.substringAfterLast('/').takeIf { it.lowercase() !in LocalLibraryRepository.EXTRA_DIRS }
     }
 
     private suspend fun gatewayFor(entity: DownloadEntity): FileGateway? {

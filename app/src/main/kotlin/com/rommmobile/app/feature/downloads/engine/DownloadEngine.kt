@@ -12,6 +12,7 @@ import com.rommmobile.app.core.util.FileLogger
 import com.rommmobile.app.data.db.DownloadDao
 import com.rommmobile.app.data.db.DownloadEntity
 import com.rommmobile.app.data.db.DownloadState
+import com.rommmobile.app.data.db.RomDao
 import com.rommmobile.app.data.mapping.MappingRepository
 import com.rommmobile.app.data.prefs.SettingsStore
 import com.rommmobile.app.data.repo.LocalLibraryRepository
@@ -49,6 +50,7 @@ class DownloadEngine @Inject constructor(
     private val settings: SettingsStore,
     private val mapping: MappingRepository,
     private val localLibrary: LocalLibraryRepository,
+    private val romDao: RomDao,
     @DownloadClient private val client: OkHttpClient,
     private val serverStore: com.rommmobile.app.core.network.ServerStore,
     private val log: FileLogger,
@@ -162,7 +164,7 @@ class DownloadEngine @Inject constructor(
     }
 
     private fun launchTask(entity: DownloadEntity) {
-        val task = DownloadTask(context, client, serverStore, dao, mapping, localLibrary, log) { p -> _progress.update { it + (p.id to p) } }
+        val task = DownloadTask(context, client, serverStore, dao, romDao, mapping, localLibrary, log) { p -> _progress.update { it + (p.id to p) } }
         val job = scope.launch(Dispatchers.IO) {
             val outcome = task.run(entity)
             handleOutcome(entity, outcome)

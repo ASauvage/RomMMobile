@@ -26,8 +26,20 @@ sealed interface EnqueueResult {
     data object AlreadyQueued : EnqueueResult
     data object AlreadyPresent : EnqueueResult
     data class NeedsFolder(val platform: Platform, val resolution: Resolution) : EnqueueResult
+    /** The title has several ROM files and the caller has not said which one: ask the user. */
+    data class NeedsFileChoice(val files: List<RomFile>) : EnqueueResult
     data object NoRoot : EnqueueResult
     data object NotConfigured : EnqueueResult
+}
+
+/** Which of a title's ROM files the user wants, once there is more than one. */
+sealed interface FileChoice {
+    /** Nothing was asked: a plain file, a game with a single ROM file, or a disc set. */
+    data object Auto : FileChoice
+    /** The user picked this one file. */
+    data class One(val file: RomFile) : FileChoice
+    /** The user wants every game file, zipped by the server and unpacked here. */
+    data object All : FileChoice
 }
 
 @Singleton
@@ -48,20 +60,53 @@ class DownloadRepository @Inject constructor(
     suspend fun recent(limit: Int) = dao.recent(limit)
 
     /**
-     * The "press download, done" path. Returns [EnqueueResult.NeedsFolder] only when the
-     * platform has no folder yet, which the UI resolves with a single confirmation.
+     * The "press download, done" path. Returns [EnqueueResult.NeedsFileChoice] only when the
+     * title has several ROM files to pick from, and [EnqueueResult.NeedsFolder] only when the
+     * platform has no folder yet; the UI resolves each with a single question and calls again
+     * with the answer.
+     *
+     * What gets downloaded, and where:
+     * - a plain file, or a folder holding a single ROM file plus extras: that one file, under its
+     *   original name (the extras are separate, optional downloads);
+     * - several ROM files: the one in [choice], or all of them zipped and unpacked;
+     * - a disc set (cue/bin, gdi, m3u...): every game file together, unpacked.
+     * The ROM lands directly in the platform folder, and in a folder of its own only when the
+     * game is stored as a folder on the server and "Folder per game" is on for the platform.
      */
-    suspend fun enqueueRom(rom: Rom, force: Boolean = false): EnqueueResult {
-        val base = serverStore.config.value.activeUrl ?: return EnqueueResult.NotConfigured
+    suspend fun enqueueRom(rom: Rom, force: Boolean = false, choice: FileChoice = FileChoice.Auto): EnqueueResult {
+        serverStore.config.value.activeUrl ?: return EnqueueResult.NotConfigured
+        // Ask which file before anything else: it is the question about the game just pressed,
+        // and the folder question that may follow keeps the answer.
+        if (choice is FileChoice.Auto && rom.needsFileChoice) return EnqueueResult.NeedsFileChoice(rom.gameFiles)
         val platform = platforms.byId(rom.platformId) ?: Platform(rom.platformId, rom.platformSlug, rom.platformSlug, rom.platformName, 0, 0, 0)
         val relDir = when (val res = mapping.resolve(platform)) {
             is Resolution.Resolved -> res.mapping.relDir
             Resolution.NoRoot -> return EnqueueResult.NoRoot
             else -> return EnqueueResult.NeedsFolder(platform, res)
         }
-        val main = if (rom.isNestedSingle) rom.mainFile else null
-        val fileName = main?.fileName ?: rom.downloadFileName
-        if (!force && localLibrary.isPresent(rom.platformSlug, rom.fsName)) return EnqueueResult.AlreadyPresent
+
+        // The one file this download is about; null means the game as one piece (a plain file
+        // as RomM names it, or the server's zip of several files).
+        val file: RomFile? = when (choice) {
+            is FileChoice.One -> choice.file
+            FileChoice.All -> null
+            FileChoice.Auto -> rom.singleGameFile
+        }
+        val asArchive = file == null && (choice == FileChoice.All || rom.hasMultipleFiles || rom.files.size > 1)
+        val fileName = when {
+            file != null -> file.fileName // the original name, whatever the title says
+            asArchive -> "${rom.fsNameNoExt}.zip"
+            else -> rom.fsName
+        }
+
+        // A picked file is "on the device" when that very file is there: another version of the
+        // same title must stay downloadable. Otherwise the game as a whole is what is looked up.
+        val present = when {
+            choice is FileChoice.One -> localLibrary.hasFile(rom.platformSlug, fileName)
+            file != null -> localLibrary.isPresent(rom.platformSlug, rom.fsName) || localLibrary.hasFile(rom.platformSlug, fileName)
+            else -> localLibrary.isPresent(rom.platformSlug, rom.fsName)
+        }
+        if (!force && present) return EnqueueResult.AlreadyPresent
 
         dao.byRomAndName(rom.id, fileName)?.let { existing ->
             when {
@@ -69,24 +114,16 @@ class DownloadRepository @Inject constructor(
                 // A finished download only means "on the device" while the file is still there.
                 // Uninstalled (or deleted by hand), the old row used to keep answering "already
                 // on the device" and the game could not simply be downloaded again.
-                existing.state == DownloadState.COMPLETED && !force && localLibrary.isPresent(rom.platformSlug, rom.fsName) ->
-                    return EnqueueResult.AlreadyPresent
+                existing.state == DownloadState.COMPLETED && !force && present -> return EnqueueResult.AlreadyPresent
                 else -> dao.delete(existing.id)
             }
         }
 
         val s = settings.snapshot()
-        val folderPerGame = rom.hasMultipleFiles && rom.platformSlug in s.folderPerGameSlugs
-        val targetRelDir = when {
-            // Mirrors the server: the game goes into its own folder, where its DLC and updates
-            // will land too, and the folder name is what marks the game as present.
-            main != null -> "$relDir/${sanitizeFolder(rom.fsName)}"
-            folderPerGame -> "$relDir/${sanitizeFolder(rom.fsNameNoExt)}"
-            else -> relDir
-        }
+        val targetRelDir = DownloadLayout.gameRelDir(relDir, rom, rom.platformSlug in s.folderPerGameSlugs)
         val ext = fileName.substringAfterLast('.', "").lowercase()
         val extract = when {
-            rom.hasMultipleFiles -> true // server-made zip with the .m3u: must be unpacked to be playable
+            asArchive -> true // server-made zip of several files: must be unpacked to be playable
             // An arcade zip IS the romset: MAME/FBNeo load it as one file and unpacking breaks
             // the game. The user's per-platform override still wins over this default.
             rom.platformSlug in NEVER_EXTRACT_SLUGS -> s.extractOverrides[rom.platformSlug] ?: false
@@ -96,49 +133,52 @@ class DownloadRepository @Inject constructor(
         }
         // Relative on purpose: the host is resolved when the download actually runs, so a queue
         // built on the LAN still works after the app falls back to the remote address.
-        val url = if (main != null) {
-            // Only the game file: the folder's DLC and updates are separate, optional downloads.
-            "api/roms/${rom.id}/content/" + encode(main.fileName) + "?file_ids=${main.id}"
-        } else {
-            "api/roms/${rom.id}/content/" + encode(rom.fsName)
+        val url = when {
+            // Only this file: the folder's other files (DLC, updates, the other versions) stay out.
+            file != null -> "api/roms/${rom.id}/content/" + encode(file.fileName) + "?file_ids=${file.id}"
+            // Every game file but none of the extras beside them.
+            asArchive -> "api/roms/${rom.id}/content/" + encode(rom.fsName) + (rom.gameFileIds?.let { "?file_ids=" + it.joinToString(",") } ?: "")
+            else -> "api/roms/${rom.id}/content/" + encode(rom.fsName)
         }
+        // Only a plain file can be verified against the ROM's own hashes.
+        val plain = file == null && !asArchive
 
         val now = System.currentTimeMillis()
         // Two fast presses race on the (romId, fileName) unique index: treat the loser as
         // "already queued" instead of crashing the caller.
         val id = try {
             dao.insert(
-            DownloadEntity(
-                kind = DownloadKind.ROM,
-                romId = rom.id,
-                title = rom.name,
-                platformSlug = rom.platformSlug,
-                platformName = rom.platformName,
-                fileName = fileName,
-                url = url,
-                targetRelDir = targetRelDir,
-                extract = extract,
-                totalBytes = main?.sizeBytes?.takeIf { it > 0 } ?: rom.sizeBytes,
-                downloadedBytes = 0,
-                state = DownloadState.PENDING,
-                error = null,
-                attempt = 0,
-                priority = 0,
-                notBefore = 0,
-                md5 = if (main != null) main.md5 else rom.md5.takeIf { !rom.hasMultipleFiles },
-                sha1 = if (main != null) main.sha1 else rom.sha1.takeIf { !rom.hasMultipleFiles },
-                crc = if (main != null) main.crc else rom.crc.takeIf { !rom.hasMultipleFiles },
-                coverSmallPath = rom.coverSmall,
-                resultPath = null,
-                createdAt = now,
-                updatedAt = now,
-                completedAt = null,
-            )
+                DownloadEntity(
+                    kind = DownloadKind.ROM,
+                    romId = rom.id,
+                    title = if (choice is FileChoice.One) "${rom.name} · ${choice.file.fileName}" else rom.name,
+                    platformSlug = rom.platformSlug,
+                    platformName = rom.platformName,
+                    fileName = fileName,
+                    url = url,
+                    targetRelDir = targetRelDir,
+                    extract = extract,
+                    totalBytes = file?.sizeBytes?.takeIf { it > 0 } ?: rom.sizeBytes,
+                    downloadedBytes = 0,
+                    state = DownloadState.PENDING,
+                    error = null,
+                    attempt = 0,
+                    priority = 0,
+                    notBefore = 0,
+                    md5 = file?.md5 ?: rom.md5.takeIf { plain },
+                    sha1 = file?.sha1 ?: rom.sha1.takeIf { plain },
+                    crc = file?.crc ?: rom.crc.takeIf { plain },
+                    coverSmallPath = rom.coverSmall,
+                    resultPath = null,
+                    createdAt = now,
+                    updatedAt = now,
+                    completedAt = null,
+                )
             )
         } catch (e: android.database.sqlite.SQLiteConstraintException) {
             return EnqueueResult.AlreadyQueued
         }
-        log.i("Download", "enqueued ${rom.fsName} -> $targetRelDir (extract=$extract)")
+        log.i("Download", "enqueued $fileName (${rom.fsName}) -> $targetRelDir (extract=$extract)")
         engine.kick()
         return EnqueueResult.Enqueued(id, targetRelDir)
     }
@@ -156,9 +196,8 @@ class DownloadRepository @Inject constructor(
             Resolution.NoRoot -> return EnqueueResult.NoRoot
             else -> return EnqueueResult.NeedsFolder(platform, res)
         }
-        val gameFolder = sanitizeFolder(if (rom.isNestedSingle || rom.hasMultipleFiles) rom.fsName else rom.fsNameNoExt)
         val category = file.category?.takeIf { it.isNotBlank() && it != Rom.GAME }
-        val targetRelDir = listOfNotNull(relDir, gameFolder, category?.let { sanitizeFolder(it) }).joinToString("/")
+        val targetRelDir = DownloadLayout.extraRelDir(relDir, rom, category)
         dao.byRomAndName(rom.id, file.fileName)?.let { existing ->
             when {
                 !existing.state.isTerminal -> return EnqueueResult.AlreadyQueued
@@ -251,7 +290,4 @@ class DownloadRepository @Inject constructor(
         if (!(n.endsWith(".zip") || n.endsWith(".7z"))) return false
         return n !in ARCADE_BIOS_SETS
     }
-
-    private fun sanitizeFolder(name: String): String =
-        name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "game" }
 }

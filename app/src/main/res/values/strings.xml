@@ -541,4 +541,7 @@
     <string name="dual_stat_states">States</string>
     <string name="dual_stat_screenshots">Screenshots</string>
     <string name="dual_stats_hint">Select a platform or a game to see it here</string>
+    <string name="file_choice_title">Which file?</string>
+    <string name="file_choice_body">“%s” has several ROM files. Pick the one to download; it keeps its original name.</string>
+    <string name="file_choice_all">All files</string>
 </resources>

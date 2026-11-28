@@ -67,6 +67,14 @@ class LocalLibraryRepository @Inject constructor(
         dao.countByKey(platformSlug, Rom.nameKeyOf(fileName)) > 0
 
     /**
+     * That very file is on the device. A game's presence is keyed on the game ([isPresent]), so a
+     * title with several ROM files counts as present as soon as one of them is: this tells the
+     * versions apart, so the other one can still be downloaded.
+     */
+    suspend fun hasFile(platformSlug: String, fileName: String): Boolean =
+        dao.countByFileName(platformSlug, fileName) > 0 || isPresent(platformSlug, fileName)
+
+    /**
      * Rebuilds the whole index. [extraDirs] carries slug -> folders for platforms that have no
      * saved mapping; without it a platform whose folder was never mapped stays invisible even
      * though its games are sitting on the card.

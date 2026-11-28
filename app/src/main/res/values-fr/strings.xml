@@ -546,4 +546,7 @@
     <string name="dual_stat_states">États</string>
     <string name="dual_stat_screenshots">Captures</string>
     <string name="dual_stats_hint">Sélectionnez une plateforme ou un jeu pour l’afficher ici</string>
+    <string name="file_choice_title">Quel fichier ?</string>
+    <string name="file_choice_body">« %s » a plusieurs fichiers ROM. Choisissez celui à télécharger ; il garde son nom d’origine.</string>
+    <string name="file_choice_all">Tous les fichiers</string>
 </resources>

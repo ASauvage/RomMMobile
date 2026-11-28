@@ -230,6 +230,7 @@ fun GameDetailScreen(romId: Int, onBack: () -> Unit, onOpenGame: (Int) -> Unit, 
     val progress by vm.progress.collectAsStateWithLifecycle()
     val pending by vm.enqueue.pending.collectAsStateWithLifecycle()
     val redownload by vm.enqueue.confirmRedownload.collectAsStateWithLifecycle()
+    val choosing by vm.enqueue.choosing.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val layout = RommTheme.layout
     val ready = (state as? GameUiState.Ready)?.rom
@@ -268,7 +269,12 @@ fun GameDetailScreen(romId: Int, onBack: () -> Unit, onOpenGame: (Int) -> Unit, 
                         onDownloadAgain = { vm.download(force = true) },
                         onUninstall = { confirmUninstall = s.rom },
                         onOpenGame = onOpenGame,
-                        onDownloadFile = { f, label -> vm.viewModelScope.launch { vm.enqueue.enqueueFile(s.rom, f, label) } },
+                        onDownloadFile = { f, label ->
+                            vm.viewModelScope.launch {
+                                if (f.isGame) vm.enqueue.enqueue(s.rom, choice = com.rommmobile.app.data.repo.FileChoice.One(f))
+                                else vm.enqueue.enqueueFile(s.rom, f, label)
+                            }
+                        },
                     )
                 }
             }
@@ -310,8 +316,15 @@ fun GameDetailScreen(romId: Int, onBack: () -> Unit, onOpenGame: (Int) -> Unit, 
             onDismiss = vm.enqueue::dismiss,
         )
     }
-    redownload?.let { rom ->
-        RedownloadDialog(rom = rom, onConfirm = { vm.viewModelScope.launch { vm.enqueue.confirmRedownload() } }, onDismiss = vm.enqueue::dismissRedownload)
+    redownload?.let { r ->
+        RedownloadDialog(request = r, onConfirm = { vm.viewModelScope.launch { vm.enqueue.confirmRedownload() } }, onDismiss = vm.enqueue::dismissRedownload)
+    }
+    choosing?.let { c ->
+        com.rommmobile.app.feature.downloads.FileChoiceDialog(
+            choice = c,
+            onChoose = { f -> vm.viewModelScope.launch { vm.enqueue.chooseFile(f) } },
+            onDismiss = vm.enqueue::dismissChoice,
+        )
     }
     confirmUninstall?.let { rom ->
         UninstallDialog(rom = rom, onConfirm = { confirmUninstall = null; vm.uninstall() }, onDismiss = { confirmUninstall = null })

@@ -46,7 +46,12 @@ data class RomFile(
     val crc: String? = null,
     val category: String? = null,
     val isTopLevel: Boolean = true,
-)
+) {
+    /** The game itself (category game, or none), as opposed to a DLC, update, patch, manual... */
+    val isGame: Boolean get() = category.isNullOrBlank() || category.equals(Rom.GAME, ignoreCase = true)
+
+    val extension: String get() = fileName.substringAfterLast('.', "").lowercase()
+}
 
 @Immutable
 @Serializable
@@ -110,27 +115,57 @@ data class Rom(
     val regionBadge: String? get() = regions.firstOrNull()?.uppercase()?.take(3)?.takeIf { it.isNotBlank() }
 
     /**
-     * RomM's "nested single file": a folder holding ONE game file plus extras in sub-folders
-     * (`Bloodborne/` with `dlc/` and `update/`). RomM reports `has_multiple_files = false`, but
-     * asking for the ROM's content without file ids streams a zip of the whole folder - a 31 GB
-     * archive the app used to save as an extension-less file. Only known once the detail (with
+     * The ROM proper: the files RomM filed as the game (category game, or none), top-level ones
+     * first. DLC, updates, patches and manuals are NOT in here. Only known once the detail (with
      * its file list) is loaded.
      */
-    val isNestedSingle: Boolean get() = !hasMultipleFiles && files.size > 1
-
-    /** The game itself inside a nested folder: top-level, category game (or none), the biggest. */
-    val mainFile: RomFile? get() =
-        files.filter { (it.category == null || it.category == GAME) && it.isTopLevel }.maxByOrNull { it.sizeBytes }
-            ?: files.filter { it.category == null || it.category == GAME }.maxByOrNull { it.sizeBytes }
+    val gameFiles: List<RomFile> get() {
+        val game = files.filter { it.isGame }
+        return game.filter { it.isTopLevel }.ifEmpty { game }
+    }
 
     /** DLC, updates, mods, patches, translations... everything RomM filed beside the game. */
-    val extraFiles: List<RomFile> get() = files.filter { it.category != null && it.category != GAME }
+    val extraFiles: List<RomFile> get() = files.filterNot { it.isGame }
 
-    /** Name RomM would give the download: the archive name for multi-file games. */
-    val downloadFileName: String get() = when {
-        hasMultipleFiles -> "$fsNameNoExt.zip"
-        isNestedSingle -> mainFile?.fileName ?: fsName
-        else -> fsName
+    /**
+     * Disc images that only work as a set (a `.cue` and its `.bin` tracks, a `.gdi`, an `.m3u`
+     * playlist). Splitting them up would leave an unplayable game, so they are always fetched
+     * together and never offered one by one.
+     */
+    val isDiscSet: Boolean get() = files.any { it.isGame && it.extension in DISC_SET_EXTENSIONS }
+
+    /**
+     * Several self-contained ROM files for one title (`Zelda (USA).sfc` and `Zelda (Europe).sfc`):
+     * alternatives rather than parts, so the user is asked which one they want.
+     */
+    val needsFileChoice: Boolean get() = !isDiscSet && gameFiles.size > 1
+
+    /**
+     * The one ROM file of a game RomM stores as a folder: `Bloodborne/` holding the `.pkg` plus
+     * `dlc/` and `update/`, or a folder with a single file. Null for a plain file (nothing to pick
+     * out: the ROM is its own file), for a disc set and for a title with several ROM files.
+     * Asking the server for such a folder's content without file ids streams a zip of everything
+     * in it (a 31 GB archive for Bloodborne), so this file is requested by id instead.
+     */
+    val singleGameFile: RomFile? get() {
+        if (isDiscSet) return null
+        val only = gameFiles.singleOrNull() ?: return null
+        return only.takeIf { files.size > 1 || it.fileName != fsName }
+    }
+
+    /**
+     * Ids to request when the server zips the game's files: the game files only, so the extras
+     * (DLC, updates...) stay out of the archive. Null when there is nothing to leave out.
+     */
+    val gameFileIds: List<Int>? get() {
+        val ids = files.filter { it.isGame }.map { it.id }
+        return ids.takeIf { it.isNotEmpty() && it.size < files.size }
+    }
+
+    /** Name RomM would give the download: the game's own file, or the archive name for a multi-file game. */
+    val downloadFileName: String get() {
+        singleGameFile?.let { return it.fileName }
+        return if (hasMultipleFiles || files.size > 1) "$fsNameNoExt.zip" else fsName
     }
 
     /** Key used to match local files regardless of compression: lower-case, no extension. */
@@ -146,6 +181,8 @@ data class Rom(
             return s
         }
         private val ARCHIVE_EXTS = listOf(".zip", ".7z", ".rar")
+        /** Playlist / cue-sheet formats: a game with one of these is a set of files, not a choice. */
+        private val DISC_SET_EXTENSIONS = setOf("m3u", "cue", "gdi", "ccd", "mds", "toc")
         const val GAME = "game"
     }
 }

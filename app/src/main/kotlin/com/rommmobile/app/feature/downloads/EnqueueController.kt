@@ -8,6 +8,7 @@ import com.rommmobile.app.data.mapping.MappingRepository
 import com.rommmobile.app.data.mapping.Resolution
 import com.rommmobile.app.data.repo.DownloadRepository
 import com.rommmobile.app.data.repo.EnqueueResult
+import com.rommmobile.app.data.repo.FileChoice
 import com.rommmobile.app.data.repo.Platform
 import com.rommmobile.app.data.repo.Rom
 import com.rommmobile.app.data.repo.RomFile
@@ -27,7 +28,17 @@ data class PendingFolder(
     /** Set when the download waiting on the folder is one extra file, not the game. */
     val file: RomFile? = null,
     val fileLabel: String = "",
+    /** What the user picked when the game has several ROM files, kept until the folder is settled. */
+    val choice: FileChoice = FileChoice.Auto,
 )
+
+/** A title with several ROM files waiting for the user to say which one. */
+@Immutable
+data class PendingChoice(val rom: Rom, val files: List<RomFile>, val force: Boolean)
+
+/** A download that would overwrite what is already on the device, waiting for a yes. */
+@Immutable
+data class RedownloadRequest(val rom: Rom, val choice: FileChoice, val name: String)
 
 /**
  * Shared "press download" behaviour for grids, lists and the detail screen: enqueue, toast
@@ -43,19 +54,29 @@ class EnqueueController @Inject constructor(
     private val _pending = MutableStateFlow<PendingFolder?>(null)
     val pending: StateFlow<PendingFolder?> = _pending.asStateFlow()
 
-    private val _confirmRedownload = MutableStateFlow<Rom?>(null)
+    private val _confirmRedownload = MutableStateFlow<RedownloadRequest?>(null)
     /** Set when the game is already on the device; the UI asks before downloading again. */
-    val confirmRedownload: StateFlow<Rom?> = _confirmRedownload.asStateFlow()
+    val confirmRedownload: StateFlow<RedownloadRequest?> = _confirmRedownload.asStateFlow()
 
-    suspend fun enqueue(rom: Rom, force: Boolean = false) {
-        // Grid items carry no file list, and without it a nested-single game (one file plus
-        // dlc/ and update/ folders) cannot be told apart from a plain one: ask for the detail.
-        val full = if (rom.files.isEmpty() && !rom.hasMultipleFiles) roms.detail(rom.id).getOrNull() ?: rom else rom
-        when (val r = downloads.enqueueRom(full, force)) {
+    private val _choosing = MutableStateFlow<PendingChoice?>(null)
+    /** Set when the title has several ROM files; the UI asks which one to download. */
+    val choosing: StateFlow<PendingChoice?> = _choosing.asStateFlow()
+
+    suspend fun enqueue(rom: Rom, force: Boolean = false, choice: FileChoice = FileChoice.Auto) {
+        // Grid items carry no file list, and without it a plain file, a folder holding one ROM
+        // plus DLC / updates and a title with several ROM files cannot be told apart: ask for
+        // the detail. Offline, the cached item is all there is.
+        val full = if (rom.files.isEmpty()) roms.detail(rom.id).getOrNull() ?: rom else rom
+        when (val r = downloads.enqueueRom(full, force, choice)) {
             is EnqueueResult.Enqueued -> toaster.show(context.getString(R.string.toast_enqueued, r.relDir))
             EnqueueResult.AlreadyQueued -> toaster.show(context.getString(R.string.toast_already_queued))
-            EnqueueResult.AlreadyPresent -> _confirmRedownload.value = rom
-            is EnqueueResult.NeedsFolder -> _pending.value = PendingFolder(full, r.platform, r.resolution)
+            EnqueueResult.AlreadyPresent -> _confirmRedownload.value = RedownloadRequest(
+                rom = full,
+                choice = choice,
+                name = (choice as? FileChoice.One)?.file?.fileName ?: full.downloadFileName,
+            )
+            is EnqueueResult.NeedsFolder -> _pending.value = PendingFolder(full, r.platform, r.resolution, choice = choice)
+            is EnqueueResult.NeedsFileChoice -> _choosing.value = PendingChoice(full, r.files, force)
             EnqueueResult.NoRoot -> toaster.show(context.getString(R.string.toast_no_root), isError = true)
             EnqueueResult.NotConfigured -> toaster.show(context.getString(R.string.error_not_configured), isError = true)
         }
@@ -68,19 +89,29 @@ class EnqueueController @Inject constructor(
             EnqueueResult.AlreadyQueued -> toaster.show(context.getString(R.string.toast_already_queued))
             EnqueueResult.AlreadyPresent -> toaster.show(context.getString(R.string.toast_file_present, file.fileName))
             is EnqueueResult.NeedsFolder -> _pending.value = PendingFolder(rom, r.platform, r.resolution, file, label)
+            is EnqueueResult.NeedsFileChoice -> Unit // a single file never asks
             EnqueueResult.NoRoot -> toaster.show(context.getString(R.string.toast_no_root), isError = true)
             EnqueueResult.NotConfigured -> toaster.show(context.getString(R.string.error_not_configured), isError = true)
         }
     }
 
     private suspend fun resume(p: PendingFolder) {
-        if (p.file != null) enqueueFile(p.rom, p.file, p.fileLabel) else enqueue(p.rom)
+        if (p.file != null) enqueueFile(p.rom, p.file, p.fileLabel) else enqueue(p.rom, choice = p.choice)
     }
 
+    /** The user's answer to "which file?": one of the title's ROM files, or null for all of them. */
+    suspend fun chooseFile(file: RomFile?) {
+        val c = _choosing.value ?: return
+        _choosing.value = null
+        enqueue(c.rom, c.force, if (file != null) FileChoice.One(file) else FileChoice.All)
+    }
+
+    fun dismissChoice() { _choosing.value = null }
+
     suspend fun confirmRedownload() {
-        val rom = _confirmRedownload.value ?: return
+        val r = _confirmRedownload.value ?: return
         _confirmRedownload.value = null
-        enqueue(rom, force = true)
+        enqueue(r.rom, force = true, choice = r.choice)
     }
 
     fun dismissRedownload() { _confirmRedownload.value = null }

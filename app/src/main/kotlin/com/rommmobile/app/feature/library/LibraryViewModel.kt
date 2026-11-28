@@ -260,6 +260,7 @@ class LibraryViewModel @AssistedInject constructor(
     fun confirmCreateFolder(name: String) = viewModelScope.launch { enqueue.confirmCreate(name) }
     fun chooseFolder(relDir: String) = viewModelScope.launch { enqueue.chooseCandidate(relDir) }
     fun confirmRedownload() = viewModelScope.launch { enqueue.confirmRedownload() }
+    fun chooseFile(file: com.rommmobile.app.data.repo.RomFile?) = viewModelScope.launch { enqueue.chooseFile(file) }
 
     /** X on a card: the same download as the game page's button, without opening the page. */
     fun quickDownload(rom: com.rommmobile.app.data.repo.Rom) = viewModelScope.launch { enqueue.enqueue(rom) }
