@@ -85,7 +85,7 @@
     <string name="folder_ambiguous_title">Several folders match %s</string>
     <string name="folder_ambiguous_body">Pick the one your frontend uses. The most populated one is preselected.</string>
     <string name="redownload_title">Already on the device</string>
-    <string name="redownload_body">“%s” is already in the platform folder. Download it again and overwrite it?</string>
+    <string name="redownload_body">“%s” is already in the platform folder. Download it again and overwrite it, or keep the file that is there and mark the game as installed?</string>
     <string name="toast_enqueued">→ %s</string>
     <string name="toast_already_queued">Already in the queue</string>
     <string name="toast_no_root">No ROM folder chosen. Set it in Settings.</string>
@@ -220,7 +220,7 @@
     <string name="local_empty">Nothing indexed yet</string>
     <string name="local_empty_hint">Choose a ROM folder and rescan.</string>
     <string name="local_folder">Folder</string>
-    <string name="local_by_app">downloaded by this app</string>
+    <string name="local_by_app">managed by this app</string>
     <string name="local_delete_title">Delete file?</string>
     <string name="local_delete_body">“%s” will be removed from the device. Only files downloaded by this app can be deleted here.</string>
 
@@ -544,4 +544,7 @@
     <string name="file_choice_title">Which file?</string>
     <string name="file_choice_body">“%s” has several ROM files. Pick the one to download; it keeps its original name.</string>
     <string name="file_choice_all">All files</string>
+    <string name="action_mark_installed">Mark as installed</string>
+    <string name="toast_marked_installed">%s marked as installed</string>
+    <string name="toast_mark_installed_failed">Could not find “%s” in the platform folder</string>
 </resources>

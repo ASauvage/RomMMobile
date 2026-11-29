@@ -193,6 +193,41 @@ class LocalLibraryRepository @Inject constructor(
         ok
     }
 
+    /**
+     * Attaches files that are already in the platform folder (copied by hand, or fetched by
+     * another app) to a game, as if this app had downloaded them: they are re-keyed on the game's
+     * key, so the game shows as on the device and Uninstall finds them, and flagged as managed by
+     * the app, so a rescan keeps that key and Settings > Local library lets them be deleted.
+     * Nothing on disk is read or changed.
+     *
+     * A row is taken when its file name is one of [fileNames], or when its key is the key of one
+     * of them: the same name-only test that made the download answer "already on the device".
+     * When the index has not seen the file yet, the platform is rescanned once and tried again.
+     *
+     * @return how many indexed entries now belong to the game.
+     */
+    suspend fun markInstalled(platformSlug: String, gameKey: String, fileNames: Set<String>): Int {
+        val claimed = claim(platformSlug, gameKey, fileNames)
+        if (claimed > 0) return claimed
+        rescan(platformSlug)
+        return claim(platformSlug, gameKey, fileNames)
+    }
+
+    private suspend fun claim(platformSlug: String, gameKey: String, fileNames: Set<String>): Int = withContext(Dispatchers.IO) {
+        // Under the scan lock: a rescan running at the same time rebuilds the table from what it
+        // read before, and would otherwise put the old key back.
+        scanLock.withLock {
+            val names = fileNames
+            val now = System.currentTimeMillis()
+            val rows = dao.observeBySlug(platformSlug).first()
+                .filter { DownloadLayout.matchesName(it.fileName, it.nameKey, names) }
+                .map { it.copy(nameKey = gameKey, downloadedByApp = true, verifiedAt = now) }
+            if (rows.isNotEmpty()) dao.upsertAll(rows)
+            log.i("LocalLib", "$platformSlug: marked ${rows.size} entries as installed for '$gameKey'")
+            rows.size
+        }
+    }
+
     /** Every file on the device that belongs to this game. */
     suspend fun entriesFor(platformSlug: String, nameKey: String): List<LocalFileEntity> =
         withContext(Dispatchers.IO) { dao.byKey(platformSlug, nameKey) }

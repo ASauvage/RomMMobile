@@ -80,7 +80,7 @@
     <string name="folder_ambiguous_title">Più cartelle corrispondono a %s</string>
     <string name="folder_ambiguous_body">Scegli quella che usa il tuo frontend. La più popolata è preselezionata.</string>
     <string name="redownload_title">Già presente sul device</string>
-    <string name="redownload_body">“%s” è già nella cartella della piattaforma. Lo scarico di nuovo sovrascrivendolo?</string>
+    <string name="redownload_body">“%s” è già nella cartella della piattaforma. Lo scarico di nuovo sovrascrivendolo, o tengo il file presente e segno il gioco come installato?</string>
     <string name="toast_enqueued">→ %s</string>
     <string name="toast_already_queued">Già in coda</string>
     <string name="toast_no_root">Nessuna cartella ROM scelta. Impostala nelle Impostazioni.</string>
@@ -208,7 +208,7 @@
     <string name="local_empty">Ancora niente indicizzato</string>
     <string name="local_empty_hint">Scegli una cartella ROM e riscansiona.</string>
     <string name="local_folder">Cartella</string>
-    <string name="local_by_app">scaricato da questa app</string>
+    <string name="local_by_app">gestito da questa app</string>
     <string name="local_delete_title">Eliminare il file?</string>
     <string name="local_delete_body">“%s” verrà rimosso dal device. Da qui si possono eliminare solo i file scaricati da questa app.</string>
 
@@ -530,4 +530,7 @@
     <string name="file_choice_title">Quale file?</string>
     <string name="file_choice_body">“%s” ha più file ROM. Scegli quello da scaricare; mantiene il nome originale.</string>
     <string name="file_choice_all">Tutti i file</string>
+    <string name="action_mark_installed">Segna come installato</string>
+    <string name="toast_marked_installed">%s segnato come installato</string>
+    <string name="toast_mark_installed_failed">Impossibile trovare “%s” nella cartella della piattaforma</string>
 </resources>

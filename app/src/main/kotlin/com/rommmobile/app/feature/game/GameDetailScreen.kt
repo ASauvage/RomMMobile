@@ -317,7 +317,12 @@ fun GameDetailScreen(romId: Int, onBack: () -> Unit, onOpenGame: (Int) -> Unit, 
         )
     }
     redownload?.let { r ->
-        RedownloadDialog(request = r, onConfirm = { vm.viewModelScope.launch { vm.enqueue.confirmRedownload() } }, onDismiss = vm.enqueue::dismissRedownload)
+        RedownloadDialog(
+            request = r,
+            onConfirm = { vm.viewModelScope.launch { vm.enqueue.confirmRedownload() } },
+            onMarkInstalled = { vm.viewModelScope.launch { vm.enqueue.markInstalled() } },
+            onDismiss = vm.enqueue::dismissRedownload,
+        )
     }
     choosing?.let { c ->
         com.rommmobile.app.feature.downloads.FileChoiceDialog(

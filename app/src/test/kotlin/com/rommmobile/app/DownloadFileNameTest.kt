@@ -2,6 +2,7 @@ package com.rommmobile.app
 
 import com.google.common.truth.Truth.assertThat
 import com.rommmobile.app.data.repo.DownloadLayout
+import com.rommmobile.app.data.repo.FileChoice
 import com.rommmobile.app.data.repo.Rom
 import com.rommmobile.app.data.repo.RomFile
 import org.junit.Test
@@ -114,5 +115,40 @@ class DownloadFileNameTest {
         )
         assertThat(DownloadLayout.gameRelDir("ps4", r, folderPerGame = true)).isEqualTo("ps4/Bloodborne")
         assertThat(DownloadLayout.extraRelDir("ps4", r, "dlc")).isEqualTo("ps4/Bloodborne/dlc")
+    }
+
+    // ---- "Already on the device" -> mark as installed ----
+
+    private fun matches(onDisk: String, rom: Rom, choice: FileChoice = FileChoice.Auto) =
+        DownloadLayout.matchesName(onDisk, Rom.nameKeyOf(onDisk), DownloadLayout.presenceNames(rom, choice).toSet())
+
+    @Test
+    fun `a file copied by hand with the same name is the one marked`() {
+        val r = rom(files = listOf(file(1, "Wario Land 4 (USA, Europe).gba")))
+        assertThat(matches("Wario Land 4 (USA, Europe).gba", r)).isTrue()
+        // Same name, other case or zipped: still the same name for the app.
+        assertThat(matches("wario land 4 (usa, europe).zip", r)).isTrue()
+        assertThat(matches("Wario Land 4 (Japan).gba", r)).isFalse()
+        assertThat(rom(name = "Wario Land 4").nameKey).isEqualTo("wario land 4 (usa, europe)")
+    }
+
+    @Test
+    fun `marking a picked version leaves the other versions alone`() {
+        val usa = file(1, "Legend of Zelda, The (USA).sfc")
+        val eur = file(2, "Legend of Zelda, The (Europe).sfc")
+        val r = rom(fsName = "Legend of Zelda, The", fsNameNoExt = "Legend of Zelda, The", hasMultipleFiles = true, files = listOf(usa, eur))
+        assertThat(matches(eur.fileName, r, FileChoice.One(eur))).isTrue()
+        assertThat(matches(usa.fileName, r, FileChoice.One(eur))).isFalse()
+    }
+
+    @Test
+    fun `a game stored as a folder is found by its ROM file or its folder`() {
+        val r = rom(
+            fsName = "Bloodborne", fsNameNoExt = "Bloodborne",
+            files = listOf(file(1, "Bloodborne (EUR).pkg", category = "game"), file(2, "dlc.pkg", category = "dlc", topLevel = false)),
+        )
+        assertThat(matches("Bloodborne (EUR).pkg", r)).isTrue()
+        assertThat(matches("Bloodborne", r)).isTrue() // folder-per-game copy
+        assertThat(matches("dlc.pkg", r)).isFalse()
     }
 }

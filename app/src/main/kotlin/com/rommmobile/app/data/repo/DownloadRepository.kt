@@ -32,16 +32,6 @@ sealed interface EnqueueResult {
     data object NotConfigured : EnqueueResult
 }
 
-/** Which of a title's ROM files the user wants, once there is more than one. */
-sealed interface FileChoice {
-    /** Nothing was asked: a plain file, a game with a single ROM file, or a disc set. */
-    data object Auto : FileChoice
-    /** The user picked this one file. */
-    data class One(val file: RomFile) : FileChoice
-    /** The user wants every game file, zipped by the server and unpacked here. */
-    data object All : FileChoice
-}
-
 @Singleton
 class DownloadRepository @Inject constructor(
     private val dao: DownloadDao,
@@ -182,6 +172,17 @@ class DownloadRepository @Inject constructor(
         engine.kick()
         return EnqueueResult.Enqueued(id, targetRelDir)
     }
+
+    /**
+     * "I already have it": the file found in the platform folder by name is attached to the game
+     * instead of being downloaded again. The names looked up are exactly those [enqueueRom]
+     * checked before answering [EnqueueResult.AlreadyPresent] for the same [choice], so the file
+     * that triggered the question is the one that gets marked. The file's content is not compared.
+     *
+     * @return how many files on the device now belong to the game (0: nothing matching was found).
+     */
+    suspend fun markInstalled(rom: Rom, choice: FileChoice = FileChoice.Auto): Int =
+        localLibrary.markInstalled(rom.platformSlug, rom.nameKey, DownloadLayout.presenceNames(rom, choice).toSet())
 
     /**
      * One file of a game on its own: a DLC, an update, a mod, a patch... RomM serves single files

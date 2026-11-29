@@ -107,6 +107,7 @@ data class LocalFileEntity(
     val sizeBytes: Long,
     val relPath: String,
     val isDirectory: Boolean,
+    /** Downloaded by the app, or marked as installed from the "already on the device" question. */
     val downloadedByApp: Boolean,
     val verifiedAt: Long,
 )

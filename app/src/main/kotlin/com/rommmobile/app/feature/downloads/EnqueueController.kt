@@ -116,6 +116,15 @@ class EnqueueController @Inject constructor(
 
     fun dismissRedownload() { _confirmRedownload.value = null }
 
+    /** Third answer to "already on the device": keep the file that is there and link it to the game. */
+    suspend fun markInstalled() {
+        val r = _confirmRedownload.value ?: return
+        _confirmRedownload.value = null
+        val n = downloads.markInstalled(r.rom, r.choice)
+        if (n > 0) toaster.show(context.getString(R.string.toast_marked_installed, r.rom.name))
+        else toaster.show(context.getString(R.string.toast_mark_installed_failed, r.name), isError = true)
+    }
+
     suspend fun confirmCreate(name: String) {
         val p = _pending.value ?: return
         val created = mapping.createFolder(p.platform.slug, name.trim().ifEmpty { p.platform.slug })

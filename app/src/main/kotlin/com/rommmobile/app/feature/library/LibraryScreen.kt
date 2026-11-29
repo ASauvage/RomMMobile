@@ -729,7 +729,7 @@ fun LibraryContent(
         FolderDialog(pending = p, onCreate = vm::confirmCreateFolder, onChoose = vm::chooseFolder, onDismiss = vm.enqueue::dismiss)
     }
     redownload?.let { r ->
-        RedownloadDialog(request = r, onConfirm = { vm.confirmRedownload() }, onDismiss = vm.enqueue::dismissRedownload)
+        RedownloadDialog(request = r, onConfirm = { vm.confirmRedownload() }, onMarkInstalled = { vm.markInstalled() }, onDismiss = vm.enqueue::dismissRedownload)
     }
     choosing?.let { c ->
         com.rommmobile.app.feature.downloads.FileChoiceDialog(choice = c, onChoose = vm::chooseFile, onDismiss = vm.enqueue::dismissChoice)

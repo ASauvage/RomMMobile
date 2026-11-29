@@ -1,5 +1,15 @@
 package com.rommmobile.app.data.repo
 
+/** Which of a title's ROM files the user wants, once there is more than one. */
+sealed interface FileChoice {
+    /** Nothing was asked: a plain file, a game with a single ROM file, or a disc set. */
+    data object Auto : FileChoice
+    /** The user picked this one file. */
+    data class One(val file: RomFile) : FileChoice
+    /** The user wants every game file, zipped by the server and unpacked here. */
+    data object All : FileChoice
+}
+
 /**
  * Where a game's files land under its platform folder. Pure rules, no I/O, so they are covered
  * by unit tests.
@@ -33,4 +43,23 @@ object DownloadLayout {
 
     fun sanitizeFolder(name: String): String =
         name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "game" }
+
+    /**
+     * The names a download of [rom] is looked up by on the device, for "already on the device"
+     * and for marking a file found there as installed: a picked version by its own name only
+     * (the title's other versions are not it), otherwise the game's RomM name plus, for a game
+     * stored as a folder, the name of its one ROM file.
+     */
+    fun presenceNames(rom: Rom, choice: FileChoice): List<String> = when (choice) {
+        is FileChoice.One -> listOf(choice.file.fileName)
+        FileChoice.All -> listOf(rom.fsName)
+        FileChoice.Auto -> listOfNotNull(rom.fsName, rom.singleGameFile?.fileName).distinct()
+    }
+
+    /**
+     * Name-only match of an indexed file against [names]: the same file name, or the same key
+     * (case, one archive extension and the ROM extension ignored). Content is never compared.
+     */
+    fun matchesName(fileName: String, nameKey: String, names: Set<String>): Boolean =
+        fileName in names || names.any { Rom.nameKeyOf(it) == nameKey }
 }

@@ -113,13 +113,15 @@ fun FolderDialog(
 }
 
 @Composable
-fun RedownloadDialog(request: RedownloadRequest, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun RedownloadDialog(request: RedownloadRequest, onConfirm: () -> Unit, onMarkInstalled: () -> Unit, onDismiss: () -> Unit) {
     RommDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.redownload_title),
         confirmText = stringResource(R.string.action_download_again),
         onConfirm = onConfirm,
         focusConfirm = false,
+        secondaryText = stringResource(R.string.action_mark_installed),
+        onSecondary = onMarkInstalled,
     ) {
         Text(stringResource(R.string.redownload_body, request.name), style = MaterialTheme.typography.bodyMedium)
     }

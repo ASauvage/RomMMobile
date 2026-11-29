@@ -468,6 +468,12 @@ fun RommDialog(
     dismissText: String? = stringResource(R.string.action_cancel),
     destructive: Boolean = false,
     focusConfirm: Boolean = true,
+    /**
+     * A third choice between confirm and cancel. Three buttons do not fit side by side on a
+     * phone (nor in French), so with one the buttons are stacked, confirm on top.
+     */
+    secondaryText: String? = null,
+    onSecondary: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     ModalScope()
@@ -488,15 +494,31 @@ fun RommDialog(
         title = { Text(title, style = MaterialTheme.typography.titleMedium) },
         text = { DialogPadRemap(onBack = onDismissRequest); content() },
         confirmButton = {
-            if (destructive) {
-                TextButton(onClick = onConfirm, modifier = Modifier.focusRequester(confirmFr).gamepadFocusRing(PillShape)) {
-                    Text(confirmText, color = RommTheme.colors.red)
+            val confirm: @Composable () -> Unit = {
+                if (destructive) {
+                    TextButton(onClick = onConfirm, modifier = Modifier.focusRequester(confirmFr).gamepadFocusRing(PillShape)) {
+                        Text(confirmText, color = RommTheme.colors.red)
+                    }
+                } else {
+                    Button(onClick = onConfirm, modifier = Modifier.focusRequester(confirmFr).gamepadFocusRing(PillShape)) { Text(confirmText) }
+                }
+            }
+            if (secondaryText != null && onSecondary != null) {
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                ) {
+                    confirm()
+                    androidx.compose.material3.OutlinedButton(onClick = onSecondary, modifier = Modifier.gamepadFocusRing(PillShape)) { Text(secondaryText) }
+                    if (dismissText != null) {
+                        TextButton(onClick = onDismissRequest, modifier = Modifier.focusRequester(dismissFr).gamepadFocusRing(PillShape)) { Text(dismissText) }
+                    }
                 }
             } else {
-                Button(onClick = onConfirm, modifier = Modifier.focusRequester(confirmFr).gamepadFocusRing(PillShape)) { Text(confirmText) }
+                confirm()
             }
         },
-        dismissButton = if (dismissText != null) {
+        dismissButton = if (dismissText != null && (secondaryText == null || onSecondary == null)) {
             { TextButton(onClick = onDismissRequest, modifier = Modifier.focusRequester(dismissFr).gamepadFocusRing(PillShape)) { Text(dismissText) } }
         } else null,
         properties = DialogProperties(usePlatformDefaultWidth = RommTheme.layout.widthDp >= 480),

@@ -86,7 +86,7 @@
     <string name="folder_ambiguous_title">Plusieurs dossiers correspondent à %s</string>
     <string name="folder_ambiguous_body">Choisissez celui qu’utilise votre frontend. Le plus rempli est présélectionné.</string>
     <string name="redownload_title">Déjà sur l’appareil</string>
-    <string name="redownload_body">« %s » est déjà dans le dossier de la plateforme. Le retélécharger et l’écraser ?</string>
+    <string name="redownload_body">« %s » est déjà dans le dossier de la plateforme. Le retélécharger et l’écraser, ou garder le fichier présent et marquer le jeu comme installé ?</string>
     <string name="toast_enqueued">→ %s</string>
     <string name="toast_already_queued">Déjà dans la file</string>
     <string name="toast_no_root">Aucun dossier de ROMs choisi. Réglez-le dans les Réglages.</string>
@@ -221,7 +221,7 @@
     <string name="local_empty">Rien d’indexé pour l’instant</string>
     <string name="local_empty_hint">Choisissez un dossier de ROMs et lancez une analyse.</string>
     <string name="local_folder">Dossier</string>
-    <string name="local_by_app">téléchargé par cette app</string>
+    <string name="local_by_app">géré par cette app</string>
     <string name="local_delete_title">Supprimer le fichier ?</string>
     <string name="local_delete_body">« %s » sera supprimé de l’appareil. Seuls les fichiers téléchargés par cette app peuvent être supprimés ici.</string>
 
@@ -549,4 +549,7 @@
     <string name="file_choice_title">Quel fichier ?</string>
     <string name="file_choice_body">« %s » a plusieurs fichiers ROM. Choisissez celui à télécharger ; il garde son nom d’origine.</string>
     <string name="file_choice_all">Tous les fichiers</string>
+    <string name="action_mark_installed">Marquer comme installé</string>
+    <string name="toast_marked_installed">%s marqué comme installé</string>
+    <string name="toast_mark_installed_failed">Impossible de trouver « %s » dans le dossier de la plateforme</string>
 </resources>
